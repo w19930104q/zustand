@@ -48,11 +48,19 @@ const subscribeWithSelectorImpl: SubscribeWithSelectorImpl =
     type S = ReturnType<typeof fn>
     type Listener = (state: S, previousState: S) => void
     const origSubscribe = api.subscribe as (listener: Listener) => () => void
+    const listenerCleanups = new Map<
+      (selectedState: any, previousSelectedState: any) => void,
+      () => void
+    >()
     api.subscribe = ((selector: any, optListener: any, options: any) => {
       let listener: Listener = selector // if no selector
       if (optListener) {
         const equalityFn = options?.equalityFn || Object.is
         let currentSlice = selector(api.getState())
+        const previousCleanup = listenerCleanups.get(optListener)
+        if (previousCleanup) {
+          previousCleanup()
+        }
         listener = (state) => {
           const nextSlice = selector(state)
           if (!equalityFn(currentSlice, nextSlice)) {
@@ -63,8 +71,16 @@ const subscribeWithSelectorImpl: SubscribeWithSelectorImpl =
         if (options?.fireImmediately) {
           optListener(currentSlice, currentSlice)
         }
+        const cleanup = origSubscribe(listener)
+        const unsub = () => {
+          cleanup()
+          listenerCleanups.delete(optListener)
+        }
+        listenerCleanups.set(optListener, unsub)
+        return unsub
       }
-      return origSubscribe(listener)
+      const unsub = origSubscribe(listener)
+      return unsub
     }) as any
     const initialState = fn(set, get, api)
     return initialState
