@@ -263,9 +263,33 @@ const devtoolsImpl: DevtoolsImpl =
     // `setState` in the initializer is not sent, `init` would discard it anyway.
     let connection: Connection | undefined = undefined
 
+    let batchDepth = 0
+    let preBatchState: S | undefined
+
     let isRecording = true
     api.setState = ((state, replace, nameOrAction: Action) => {
-      const r = set(state, replace as any)
+      const isOutermost = batchDepth === 0
+      if (isOutermost) {
+        preBatchState = api.getState() as S
+      }
+      batchDepth++
+
+      let r: any
+      try {
+        r = set(state, replace as any)
+        batchDepth--
+
+        if (batchDepth > 0) return r
+
+        // Outermost call completed; fall through to devtools recording
+      } catch (e) {
+        batchDepth--
+        if (isOutermost) {
+          set(preBatchState as S, true)
+          batchDepth = 0
+        }
+        throw e
+      }
       if (!isRecording) return r
       const action: { type: string } =
         nameOrAction === undefined
