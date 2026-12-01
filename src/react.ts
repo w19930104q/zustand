@@ -27,10 +27,14 @@ export function useStore<TState, StateSlice>(
   api: ReadonlyStoreApi<TState>,
   selector: (state: TState) => StateSlice = identity as any,
 ) {
+  const getServerSnapshot = React.useCallback(
+    () => selector(api.getInitialState()),
+    [api, selector],
+  )
   const slice = React.useSyncExternalStore(
     api.subscribe,
     React.useCallback(() => selector(api.getState()), [api, selector]),
-    () => selector(api.getInitialState()),
+    getServerSnapshot,
   )
   React.useDebugValue(slice)
   return slice

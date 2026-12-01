@@ -83,7 +83,9 @@ const createStoreImpl: CreateStoreImpl = (createState) => {
   const getState: StoreApi<TState>['getState'] = () => state
 
   const getInitialState: StoreApi<TState>['getInitialState'] = () =>
-    initialState
+    initialState !== null && typeof initialState === 'object'
+      ? ({ ...initialState } as TState)
+      : initialState
 
   const subscribe: StoreApi<TState>['subscribe'] = (listener) => {
     listeners.add(listener)
