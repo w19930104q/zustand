@@ -995,11 +995,6 @@ describe('persist middleware with async configuration', () => {
       persist(() => ({ count: 0, userValue: 'initial' }), {
         name: 'test-storage',
         storage: createJSONStorage(() => storage),
-        // Custom merge that preserves user changes made during hydration
-        merge: (persistedState, currentState) => ({
-          ...currentState,
-          ...(persistedState as object),
-        }),
       }),
     )
 
@@ -1010,12 +1005,10 @@ describe('persist middleware with async configuration', () => {
     // Complete hydration
     await act(() => vi.advanceTimersByTimeAsync(10))
 
-    // The merge function combines storage state with current state
-    // Storage has count: 42, userValue: 'from-storage'
-    // Current state before merge has count: 100, userValue: 'initial'
-    // After merge (storage overwrites): count: 42, userValue: 'from-storage'
+    // User's modification to 'count' before hydration should be preserved.
+    // 'userValue' was not touched by the user, so the persisted value wins.
     expect(useBoundStore.getState()).toEqual({
-      count: 42,
+      count: 100,
       userValue: 'from-storage',
     })
   })

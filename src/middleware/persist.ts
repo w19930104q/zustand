@@ -233,6 +233,9 @@ const persistImpl: PersistImpl = (config, baseOptions) => (set, get, api) => {
 
   api.getInitialState = () => configResult
 
+  // Snapshot of initial state to detect user modifications before hydration
+  const initialState = { ...configResult } as S
+
   // a workaround to solve the issue of not storing rehydrated state in sync storage
   // the set(state) value would be later overridden with initial state by create()
   // to avoid this, we merge the state from localStorage into the initial state.
@@ -247,6 +250,9 @@ const persistImpl: PersistImpl = (config, baseOptions) => (set, get, api) => {
     // as a backup  to 'get()' so listeners and 'onRehydrateStorage' are called with
     // the latest available state.
 
+    // Capture whether the store was already hydrated before this call.
+    // Used to decide whether to preserve user modifications (only during initial hydration).
+    const wasHydrated = hasHydrated
     // Increment version to invalidate any in-flight hydration
     const currentVersion = ++hydrationVersion
     hasHydrated = false
@@ -288,10 +294,31 @@ const persistImpl: PersistImpl = (config, baseOptions) => (set, get, api) => {
           return
         }
         const [migrated, migratedState] = migrationResult
-        stateFromStorage = options.merge(
-          migratedState as S,
-          get() ?? configResult,
-        )
+        const currentState = get() ?? configResult
+        stateFromStorage = options.merge(migratedState as S, currentState)
+
+        // During initial hydration, preserve any fields the user modified
+        // before hydration completed. Only applies when transitioning from
+        // not-yet-hydrated to hydrated; subsequent rehydrations use normal merge.
+        if (!wasHydrated) {
+        const initialSnapshot = initialState as Record<string, unknown>
+        for (
+          const key of Object.keys(
+            stateFromStorage as Record<string, unknown>,
+          )
+        ) {
+          if (
+            (currentState as Record<string, unknown>)[key] !==
+              initialSnapshot[key] &&
+            (stateFromStorage as Record<string, unknown>)[key] !==
+              (currentState as Record<string, unknown>)[key]
+          ) {
+            ;(stateFromStorage as Record<string, unknown>)[key] = (
+              currentState as Record<string, unknown>
+            )[key]
+          }
+        }
+        }
 
         set(stateFromStorage as S, true)
         if (migrated) {
