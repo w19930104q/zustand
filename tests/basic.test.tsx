@@ -32,9 +32,11 @@ it('creates a store hook and api object', () => {
         [Function],
         {
           "getInitialState": [Function],
+          "getSnapshot": [Function],
           "getState": [Function],
           "setState": [Function],
           "subscribe": [Function],
+          "subscribeWithSelector": [Function],
         },
       ],
       "result": [Function],

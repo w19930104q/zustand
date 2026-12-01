@@ -23,16 +23,20 @@ it('create a store', () => {
         [Function],
         {
           "getInitialState": [Function],
+          "getSnapshot": [Function],
           "getState": [Function],
           "setState": [Function],
           "subscribe": [Function],
+          "subscribeWithSelector": [Function],
         },
       ],
       "result": {
         "getInitialState": [Function],
+        "getSnapshot": [Function],
         "getState": [Function],
         "setState": [Function],
         "subscribe": [Function],
+        "subscribeWithSelector": [Function],
       },
     }
   `)

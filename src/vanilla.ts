@@ -1,3 +1,5 @@
+type Listener = (state: any, prevState: any) => void
+
 type SetStateInternal<T> = {
   _(
     partial: T | Partial<T> | { _(state: T): T | Partial<T> }['_'],
@@ -11,6 +13,17 @@ export interface StoreApi<T> {
   getState: () => T
   getInitialState: () => T
   subscribe: (listener: (state: T, prevState: T) => void) => () => void
+  getSnapshot: () => { state: T; version: number }
+  subscribeWithSelector: {
+    (
+      selector: (state: T) => any,
+      listener: (selected: any, previous: any) => void,
+      options?: {
+        equalityFn?: (a: any, b: any) => boolean
+        fireImmediately?: boolean
+      },
+    ): () => void
+  }
 }
 
 export type ExtractState<S> = S extends { getState: () => infer T } ? T : never
@@ -57,11 +70,20 @@ type CreateStoreImpl = <
   initializer: StateCreator<T, [], Mos>,
 ) => Mutate<StoreApi<T>, Mos>
 
+type SelectorEntry = {
+  selector: (state: any) => any
+  listener: (selected: any, previous: any) => void
+  equalityFn: (a: any, b: any) => boolean
+  currentSlice: any
+}
+
 const createStoreImpl: CreateStoreImpl = (createState) => {
   type TState = ReturnType<typeof createState>
   type Listener = (state: TState, prevState: TState) => void
   let state: TState
+  let version = 0
   const listeners: Set<Listener> = new Set()
+  const selectorListeners: Set<SelectorEntry> = new Set()
 
   const setState: StoreApi<TState>['setState'] = (partial, replace) => {
     // TODO: Remove type assertion once https://github.com/microsoft/TypeScript/issues/37663 is resolved
@@ -76,7 +98,16 @@ const createStoreImpl: CreateStoreImpl = (createState) => {
         (replace ?? (typeof nextState !== 'object' || nextState === null))
           ? (nextState as TState)
           : Object.assign({}, state, nextState)
+      version++
       listeners.forEach((listener) => listener(state, previousState))
+      selectorListeners.forEach((entry) => {
+        const nextSlice = entry.selector(state)
+        if (!entry.equalityFn(entry.currentSlice, nextSlice)) {
+          const previousSlice = entry.currentSlice
+          entry.currentSlice = nextSlice
+          entry.listener(nextSlice, previousSlice)
+        }
+      })
     }
   }
 
@@ -85,13 +116,46 @@ const createStoreImpl: CreateStoreImpl = (createState) => {
   const getInitialState: StoreApi<TState>['getInitialState'] = () =>
     initialState
 
+  const getSnapshot: StoreApi<TState>['getSnapshot'] = () => ({
+    state,
+    version,
+  })
+
   const subscribe: StoreApi<TState>['subscribe'] = (listener) => {
     listeners.add(listener)
     // Unsubscribe
     return () => listeners.delete(listener)
   }
 
-  const api = { setState, getState, getInitialState, subscribe }
+  const subscribeWithSelector: StoreApi<TState>['subscribeWithSelector'] = (
+    selector,
+    listener,
+    options,
+  ) => {
+    const equalityFn = options?.equalityFn || Object.is
+    const entry: SelectorEntry = {
+      selector,
+      listener,
+      equalityFn,
+      currentSlice: selector(state),
+    }
+    selectorListeners.add(entry)
+    if (options?.fireImmediately) {
+      listener(entry.currentSlice, entry.currentSlice)
+    }
+    return () => {
+      selectorListeners.delete(entry)
+    }
+  }
+
+  const api = {
+    setState,
+    getState,
+    getInitialState,
+    subscribe,
+    getSnapshot,
+    subscribeWithSelector,
+  }
   const initialState = (state = createState(setState, getState, api))
   return api as any
 }

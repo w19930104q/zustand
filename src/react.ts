@@ -10,7 +10,7 @@ import type {
 
 type ReadonlyStoreApi<T> = Pick<
   StoreApi<T>,
-  'getState' | 'getInitialState' | 'subscribe'
+  'getState' | 'getInitialState' | 'subscribe' | 'getSnapshot' | 'subscribeWithSelector'
 >
 
 const identity = <T>(arg: T): T => arg
@@ -27,10 +27,18 @@ export function useStore<TState, StateSlice>(
   api: ReadonlyStoreApi<TState>,
   selector: (state: TState) => StateSlice = identity as any,
 ) {
+  const getServerSnapshot = React.useCallback(
+    () => selector(api.getInitialState()),
+    [api, selector],
+  )
+
   const slice = React.useSyncExternalStore(
     api.subscribe,
-    React.useCallback(() => selector(api.getState()), [api, selector]),
-    () => selector(api.getInitialState()),
+    React.useCallback(() => {
+      const snap = api.getSnapshot()
+      return selector(snap.state)
+    }, [api, selector]),
+    getServerSnapshot,
   )
   React.useDebugValue(slice)
   return slice
